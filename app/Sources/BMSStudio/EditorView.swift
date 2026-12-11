@@ -323,11 +323,7 @@ struct TempoRows: View {
             Toggle(isOn: Binding(get: { s.stops }, set: { v in studio.update { $0.stops = v } })) {
                 HStack(spacing: 6) {
                     Label("Stops", systemImage: "pause.circle")
-                    Text("Experimental")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(.orange.opacity(0.14), in: Capsule())
+                    ExperimentalBadge()
                 }
                 Text(s.soflan == .off ? "Brief scroll freezes. Turn on scroll speed changes to use them — both are placed together."
                                       : "Brief scroll freezes, placed together with the speed changes.")
@@ -365,6 +361,17 @@ struct StyleSection: View {
     }
 }
 
+/// Orange "Experimental" capsule next to a toggle's title.
+struct ExperimentalBadge: View {
+    var body: some View {
+        Text("Experimental")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.orange)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(.orange.opacity(0.14), in: Capsule())
+    }
+}
+
 struct ExtrasSection: View {
     @Environment(Studio.self) private var studio
 
@@ -373,8 +380,11 @@ struct ExtrasSection: View {
         let anyVideo = studio.editTargets.contains { $0.info?.hasVideo == true }
         Section("Extras") {
             Toggle(isOn: Binding(get: { s.keysounds }, set: { v in studio.update { $0.keysounds = v } })) {
-                Label("Keysounds", systemImage: "pianokeys")
-                Text("Separates the song into one sound per note, so every key plays the music. Takes about 2× the song’s length per SP chart, 8× per DP chart.")
+                HStack(spacing: 6) {
+                    Label("Keysounds", systemImage: "pianokeys")
+                    ExperimentalBadge()
+                }
+                Text("Separates the song into one sound per note, so every key plays the music. Sounds can bleed into each other and dense passages split less cleanly than hand-made keysounds. Takes about 2× the song’s length per SP chart, 6× per DP chart.")
             }
             Toggle(isOn: Binding(get: { s.bga }, set: { v in studio.update { $0.bga = v } })) {
                 Label("Background Video", systemImage: "film")
