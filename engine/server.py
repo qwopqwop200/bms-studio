@@ -104,12 +104,16 @@ class Engine:
         if media.is_url(source):
             info = media.youtube_info(source)
             thumb = None
-            if info.get("thumbnail"):
-                raw = work / "yt_thumb"
-                req = urllib.request.Request(info["thumbnail"], headers={"User-Agent": "Mozilla/5.0"})
-                raw.write_bytes(urllib.request.urlopen(req, timeout=20).read())
-                thumb = work / "preview.jpg"
-                media._image(raw, thumb, 480, 270)
+            for url in info.get("thumbnails") or []:   # the preview picture is optional: a missing one never blocks the song
+                try:
+                    raw = work / "yt_thumb"
+                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                    raw.write_bytes(urllib.request.urlopen(req, timeout=20).read())
+                    thumb = work / "preview.jpg"
+                    media._image(raw, thumb, 480, 270)
+                    break
+                except Exception:  # noqa: BLE001
+                    thumb = None
             emit(event="inspected", item=item, source=source, title=info["title"], artist=info["artist"],
                  duration=info["duration"], thumb=str(thumb) if thumb else None, video=True)
             return

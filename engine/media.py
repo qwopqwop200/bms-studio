@@ -40,8 +40,18 @@ def youtube_info(url):
     import yt_dlp
     with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}) as y:
         info = y.extract_info(url, download=False)
+    # YouTube sometimes lists thumbnails that do not exist (404), the "best" one included: keep every candidate,
+    # best first, plus the plain hqdefault that every video has
+    ths = [t["url"] for t in sorted(info.get("thumbnails") or [], key=lambda t: (t.get("preference") or 0), reverse=True)
+           if t.get("url")]
+    if info.get("thumbnail"):
+        ths.insert(0, info["thumbnail"])
+    if info.get("id"):
+        ths.append(f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg")
+    ths = list(dict.fromkeys(ths))
     return dict(title=info.get("title", ""), artist=info.get("artist") or info.get("uploader", ""),
-                duration=float(info.get("duration") or 0), thumbnail=info.get("thumbnail", ""), id=info.get("id", ""))
+                duration=float(info.get("duration") or 0), thumbnail=info.get("thumbnail", ""), thumbnails=ths,
+                id=info.get("id", ""))
 
 
 def youtube_download(url, work, progress=None):
@@ -52,7 +62,9 @@ def youtube_download(url, work, progress=None):
             tot = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             if tot:
                 progress(min(.99, d.get("downloaded_bytes", 0) / tot))
-    opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "outtmpl": str(work / "source.%(ext)s"),
+    # noprogress: yt-dlp's own progress text would land on stdout, which carries the engine's JSON events
+    opts = {"quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True,
+            "outtmpl": str(work / "source.%(ext)s"),
             "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b",
             "merge_output_format": "mp4", "writethumbnail": True, "progress_hooks": [hook],
             "postprocessors": [{"key": "FFmpegThumbnailsConvertor", "format": "jpg"}],
