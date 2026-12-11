@@ -1,0 +1,13 @@
+# BMS Studio engine (macOS, Apple silicon, Python 3.12). ffmpeg must be on PATH (or in /opt/homebrew/bin).
+torch==2.15.0
+mlx==0.32.4
+mlx-metal==0.32.4
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+librosa==1.0.1
+safetensors==0.8.0
+scikit-learn==1.9.1  # data/level_*.joblib are fitted estimators of this version
+joblib==1.6.0
+PyYAML==6.0.4
+yt-dlp==2026.12.06

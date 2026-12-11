@@ -1,0 +1,272 @@
+{
+"mode": "DP",
+"ladder": [
+{
+"level": "☆1",
+"score": -10.0
+},
+{
+"level": "☆2",
+"score": -9.0
+},
+{
+"level": "☆3",
+"score": -8.0
+},
+{
+"level": "☆4",
+"score": -7.0
+},
+{
+"level": "☆5",
+"score": -6.0
+},
+{
+"level": "☆6",
+"score": -5.0
+},
+{
+"level": "☆7",
+"score": -4.0
+},
+{
+"level": "☆8",
+"score": -3.0
+},
+{
+"level": "☆9",
+"score": -2.0
+},
+{
+"level": "☆10",
+"score": -0.8
+},
+{
+"level": "☆11",
+"score": 0.4
+},
+{
+"level": "★1",
+"score": 1.0
+},
+{
+"level": "★2",
+"score": 2.0
+},
+{
+"level": "★3",
+"score": 3.0
+},
+{
+"level": "★4",
+"score": 4.0
+},
+{
+"level": "★5",
+"score": 5.0
+},
+{
+"level": "★6",
+"score": 6.0
+},
+{
+"level": "★7",
+"score": 7.0
+},
+{
+"level": "★8",
+"score": 8.0
+},
+{
+"level": "★9",
+"score": 9.0
+},
+{
+"level": "★10",
+"score": 10.0
+},
+{
+"level": "★11",
+"score": 11.0
+},
+{
+"level": "★12",
+"score": 12.0
+},
+{
+"level": "★13",
+"score": 13.0
+},
+{
+"level": "★14",
+"score": 14.01
+},
+{
+"level": "★15",
+"score": 14.74
+}
+],
+"table": {
+"dpinsane": [
+{
+"level": "1",
+"score": 1.0,
+"as_chain": "★1.0"
+},
+{
+"level": "2",
+"score": 2.0,
+"as_chain": "★2.0"
+},
+{
+"level": "3",
+"score": 3.0,
+"as_chain": "★3.0"
+},
+{
+"level": "4",
+"score": 4.0,
+"as_chain": "★4.0"
+},
+{
+"level": "5",
+"score": 5.0,
+"as_chain": "★5.0"
+},
+{
+"level": "6",
+"score": 6.0,
+"as_chain": "★6.0"
+},
+{
+"level": "7",
+"score": 7.0,
+"as_chain": "★7.0"
+},
+{
+"level": "8",
+"score": 8.0,
+"as_chain": "★8.0"
+},
+{
+"level": "9",
+"score": 9.0,
+"as_chain": "★9.0"
+},
+{
+"level": "10",
+"score": 10.0,
+"as_chain": "★10.0"
+},
+{
+"level": "11",
+"score": 11.0,
+"as_chain": "★11.0"
+},
+{
+"level": "12",
+"score": 12.0,
+"as_chain": "★12.0"
+},
+{
+"level": "13",
+"score": 13.0,
+"as_chain": "★13.0"
+}
+],
+"dp": [
+{
+"level": "0",
+"score": -0.67,
+"as_chain": "★-0.7"
+},
+{
+"level": "1",
+"score": 0.73,
+"as_chain": "★0.7"
+},
+{
+"level": "2",
+"score": 1.76,
+"as_chain": "★1.8"
+},
+{
+"level": "3",
+"score": 2.84,
+"as_chain": "★2.8"
+},
+{
+"level": "4",
+"score": 3.84,
+"as_chain": "★3.8"
+},
+{
+"level": "5",
+"score": 5.12,
+"as_chain": "★5.1"
+},
+{
+"level": "6",
+"score": 6.13,
+"as_chain": "★6.1"
+},
+{
+"level": "7",
+"score": 7.15,
+"as_chain": "★7.2"
+},
+{
+"level": "8",
+"score": 7.83,
+"as_chain": "★7.8"
+},
+{
+"level": "9",
+"score": 8.93,
+"as_chain": "★8.9"
+},
+{
+"level": "10",
+"score": 9.71,
+"as_chain": "★9.7"
+}
+],
+"dpst": [
+{
+"level": "0",
+"score": 10.71,
+"as_chain": "★10.7"
+},
+{
+"level": "1",
+"score": 11.45,
+"as_chain": "★11.5"
+},
+{
+"level": "2",
+"score": 11.91,
+"as_chain": "★11.9"
+},
+{
+"level": "3",
+"score": 12.39,
+"as_chain": "★12.4"
+},
+{
+"level": "4",
+"score": 12.81,
+"as_chain": "★12.8"
+},
+{
+"level": "5",
+"score": 14.01,
+"as_chain": "★14.0"
+},
+{
+"level": "6",
+"score": 14.74,
+"as_chain": "★14.7"
+}
+]
+}
+}

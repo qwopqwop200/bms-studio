@@ -1,0 +1,31 @@
+BMS Studio
+Copyright 2026 The BMS Studio Authors
+
+The source code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE),
+except for the third-party code listed below, which keeps its own license.
+
+Third-party code
+----------------
+engine/third_party/sheetsage2_refined/ (encoder.py, heads.py)
+  From SheetSage2-Refined, https://huggingface.co/anime-song/SheetSage2-Refined
+  MIT License, Copyright (c) 2026 anime-song. Full text: engine/third_party/sheetsage2_refined/LICENSE
+
+engine/ks/sep/ (model.py, extract.py, flash_attn.py, subroformer_base_4stem.yaml, subband_filter.npz)
+  MLX port of SubRoformer, https://github.com/ArchiMickey/SubRoformer
+  MIT License, Copyright (c) 2026 ArchiMickey. Full text: engine/ks/sep/LICENSE
+  Wu, Ding, Smaragdis, Kong, "SubRoformer: Subband Time-Domain Representation for Music Source
+  Separation", arXiv:2611.08130 (2026).
+
+The recurrent chart decoder (engine/chart_mlx.py, engine/kernels.py) is an original implementation of a
+Mamba-2 / H-Net style architecture (Dao & Gu, arXiv:2405.21060; Hwang et al., arXiv:2507.07955).
+
+Model weights
+-------------
+The weights are not part of this repository. The engine downloads them on first use from
+  https://huggingface.co/qwopqwop/bms-studio-chart
+  https://huggingface.co/qwopqwop/bms-studio-keysound
+They are licensed under CC BY-NC 4.0 (non-commercial use only), see the LICENSE file in each repository.
+
+Runtime tools
+-------------
+ffmpeg is used as an external program and is not distributed with BMS Studio.
