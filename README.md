@@ -44,8 +44,8 @@ import generator
 g = generator.Generator()
 song = g.encode("song.ogg")                       # analysed once, shared by every chart of the song
 charts = g.charts(song, [
-    dict(mode="SP", level="★12", chord="hi"),
-    dict(mode="DP", level="dpinsane★5", soflan="mid"),
+    dict(mode="SP", level="sl7", chord="hi"),
+    dict(mode="DP", level="★5", soflan="mid"),
 ])
 ```
 
