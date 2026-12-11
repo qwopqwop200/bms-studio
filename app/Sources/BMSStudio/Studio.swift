@@ -231,7 +231,7 @@ final class Studio {
         queue[i].stage = nil
         let s = item.settings
         var tags: [String: Any] = [:]
-        for (k, v) in s.tags where v != .off { tags[k.rawValue] = v.rawValue }
+        for k in Tag.allCases { tags[k.rawValue] = (s.tags[k] ?? .random).rawValue }
         var job: [String: Any] = [
             "item": item.id.uuidString, "source": item.source,
             "charts": s.sortedCharts.map { ["mode": $0.mode.rawValue, "table": $0.table, "level": $0.level] },

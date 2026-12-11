@@ -340,7 +340,7 @@ struct StyleSection: View {
         Section {
             ForEach(Tag.allCases) { tag in
                 LabeledContent {
-                    Picker(tag.title, selection: Binding(get: { studio.editing.tags[tag] ?? .off },
+                    Picker(tag.title, selection: Binding(get: { studio.editing.tags[tag] ?? .random },
                                                          set: { v in studio.update { $0.tags[tag] = v } })) {
                         ForEach(TagAmount.allCases) { Text($0.title).tag($0) }
                     }
@@ -356,7 +356,7 @@ struct StyleSection: View {
         } header: {
             Text("Style")
         } footer: {
-            Text("Optional. Chord, scratch, charge and peak amounts are relative to other charts of the same level.")
+            Text("Amounts are relative to other charts of the same level. Random picks a fresh mix each time, like a real chart of that level would have; scroll speed is never random.")
         }
     }
 }

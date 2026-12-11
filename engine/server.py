@@ -175,7 +175,7 @@ class Engine:
     # -------------------------------------------------------------- generate one queue item (one song, 1+ charts)
     def generate(self, job):
         """job: item, source, title?, artist?, genre?, out_dir?, charts [{mode, table, level}], keysounds, bga,
-        tags {chord, scratch, charge, peak}, soflan off/auto/lo/mid/hi, soflan_strength, stops, seed, max_seconds."""
+        tags {chord, scratch, charge, peak}: random / lo / mid / hi, soflan off/auto/lo/mid/hi, soflan_strength, stops, seed, max_seconds."""
         import media
         t0 = time.time()
         self.cancel.clear()
@@ -227,10 +227,12 @@ class Engine:
                      "Second pass" if second else (f"{nch} charts at once" if nch > 1 else ""))
 
         reqs = []
+        import random as _random
         for mode, table, lv in specs:
             playlevel = re.sub(r"[^0-9]", "", lv["level"]) or lv["level"]   # #PLAYLEVEL: the step number ("sl3" -> 3)
             reqs.append(dict(mode=mode, difficulty=lv["score"], chord=tags.get("chord"), scratch=tags.get("scratch"),
-                             charge=tags.get("charge"), peak=tags.get("peak"), cn="on" if tags.get("charge") else "auto",
+                             charge=tags.get("charge"), peak=tags.get("peak"), cn="on" if tags.get("charge") not in (None, "", "random") else "auto",
+                             tag_seed=_random.getrandbits(32),   # a fresh draw for "random" tags every generation
                              soflan=job.get("soflan", "off"), soflan_strength=float(job.get("soflan_strength", .75)),
                              stops=bool(job.get("stops")), seed=int(job.get("seed", 0)), playlevel=playlevel))
         results = self.gen.charts(song, reqs, progress=dprog)

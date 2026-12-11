@@ -34,12 +34,18 @@ struct ChartKey: Hashable, Codable, Comparable {
 }
 
 /// Auto (no request: the model decides) / Low / Mid / High request for a pattern tag (quantile within the level).
+/// Random draws what a real chart of the same level would have (engine: uniform quantile; charge notes at the level's
+/// measured rate). Low / Medium / High ask for that amount.
 enum TagAmount: String, CaseIterable, Identifiable, Codable {
-    case off, lo, mid, hi
+    case random, lo, mid, hi
     var id: String { rawValue }
+    init(from decoder: Decoder) throws {        // settings saved before Random existed say "off"
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TagAmount(rawValue: raw) ?? .random
+    }
     var title: String {
         switch self {
-        case .off: "Auto"
+        case .random: "Random"
         case .lo: "Low"
         case .mid: "Medium"
         case .hi: "High"
@@ -70,7 +76,7 @@ enum Tag: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .chord: "How often several keys are pressed together."
         case .scratch: "How much of the chart uses the turntable."
-        case .charge: "Long notes you hold down. Turning this on enables charge notes."
+        case .charge: "Long notes you hold down. Random adds them as often as real charts of this level have them."
         case .peak: "How dense the hardest section gets compared with the rest."
         }
     }

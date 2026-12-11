@@ -162,7 +162,7 @@ class Generator:
     def _chart_gen(self, song, mode, level=None, difficulty=None, chord=None, scratch=None, charge=None, peak=None,
               cn="auto", soflan="off", soflan_strength=0.75, soflan_thr=0.5, stops=True, seed=0, seg_windows=3,
               adapt=1.5, adapt_step=1.5, ln_min=3, w_pjs=1., w_sd=.2, jack_slack=1.5, scr_slack=1.5, chord_q=.995,
-              progress=None, playlevel=None):
+              progress=None, playlevel=None, tag_seed=None):
         """-> dict(events, tempo/gimmicks, report) ready for the BMS writer."""
         torch, SC, PK, PP, W = self.torch, self.SC, self.PK, self.PP, self.W
         t_start = time.time()
@@ -178,6 +178,25 @@ class Generator:
         band_lo, band_hi = self.TB.band(want_level, mode)
         center = (band_lo + band_hi) / 2
         rep["band"] = [band_lo, band_hi]
+        # "random" tags: draw what a real chart of this level would have. Each tag's u is its quantile among charts of
+        # the same level, uniform by construction; charge notes are present with the level's measured rate
+        # (p_present of the style table), then their amount is uniform too. Scroll speed is never randomised.
+        trng = np.random.default_rng([int(seed if tag_seed is None else tag_seed), int(round(want_level * 100)) + 10 ** 6,
+                                      0 if mode == "SP" else 1])
+        drawn = {}
+
+        def resolve(name, v):
+            if str(v).strip().lower() != "random":
+                return v
+            if name == "charge" and trng.random() >= self.style.Q.p_present(mode, "hold", want_level):
+                drawn[name] = None                     # this chart gets no charge notes
+                return None
+            drawn[name] = round(float(trng.random()), 3)
+            return drawn[name]
+        chord, scratch, charge, peak = (resolve(n, v) for n, v in
+                                        (("chord", chord), ("scratch", scratch), ("charge", charge), ("peak", peak)))
+        if drawn:
+            rep["random_tags"] = drawn
         want_u = {"chord": parse_u(chord), "scratch": parse_u(scratch), "hold": parse_u(charge), "peak": parse_u(peak)}
         cn_on = (cn == "on") or (cn == "auto" and want_u["hold"] is not None)
         if not cn_on:
