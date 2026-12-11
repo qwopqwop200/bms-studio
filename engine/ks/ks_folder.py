@@ -75,7 +75,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--audio", type=Path, required=True); ap.add_argument("--notes", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True); ap.add_argument("--ckpt", type=Path, default=CKPT)
-    ap.add_argument("--seconds", type=float, default=0); ap.add_argument("--batch", type=int, default=4)
+    ap.add_argument("--seconds", type=float, default=0); ap.add_argument("--batch", type=int, default=1)
     ap.add_argument("--cluster-thr", type=float, default=.8)
     ap.add_argument("--fmt", choices=("ogg", "wav"), default="ogg", help="ogg (Vorbis q~.6, ~10x smaller) or 16-bit wav")
     ap.add_argument("--max-sounds", type=int, default=1290, help="#WAV ids 02..ZZ")
@@ -99,17 +99,22 @@ def main():
     end = np.array([int(round((n[0] + n[3]) * SR)) if n[3] > 0 else -1 for n in nt], np.int64)
     o = np.lexsort((slot, start)); start, slot, end = start[o], slot[o], end[o]; nt = [nt[i] for i in o]
     t0 = time.time()
+    # real progress for the app: separation passes are ~all of the run time; "@progress f" lines on stdout
+    n_pass = 1 + (X.tta_passes(dp) if a.tta > 0 else 0)
+    def say(f):
+        print(f"@progress {min(f, 1.) * .96:.4f}", flush=True)
     if a.cache and a.cache.exists():
         z = np.load(a.cache); voices, bgm, voice = z["voices"], z["bgm"], z["voice"]
     else:
         ex = X.Extractor(a.ckpt, batch=a.batch)
-        voices, bgm, voice = ex.separate(mix, start, slot, end, dp, log=None)
+        voices, bgm, voice = ex.separate(mix, start, slot, end, dp, log=None, progress=lambda f: say(f / n_pass))
         if a.cache: np.savez(a.cache, voices=voices, bgm=bgm, voice=voice)
     t_sep = time.time() - t0
     clips = X.note_clips(voices, start, voice); aud = clips
+    del voices                                               # clips are copies; free the full-song stems before TTA
     if a.tta > 0:
         t1 = time.time(); tc, tbg = X.tta_clips(locals().get("ex") or X.Extractor(a.ckpt, batch=a.batch), mix, start, slot, end, dp,
-                                                plain=(clips, bgm))
+                                                plain=(clips, bgm), progress=lambda f: say((1 + f * (n_pass - 1)) / n_pass))
         aud = []
         for t, p in zip(tc, clips):
             n = max(t.shape[1], p.shape[1]); w = np.zeros((p.shape[0], n), np.float32)
@@ -148,7 +153,8 @@ def main():
     json.dump({"mode": spec["mode"], "bgm": f"bgm.{a.fmt}", "wav_defs": sorted(set(ids.values())),
                "notes": [[n[0], n[1], n[2], n[3], ids[int(lab[j])][0]] for j, n in enumerate(nt)], "report": rep},
               open(a.out / "ks_map.json", "w"), indent=0)
-    print(json.dumps(rep, indent=1))
+    print(json.dumps(rep, indent=1), file=sys.stderr)
+    say(1.)
 
 
 if __name__ == "__main__":

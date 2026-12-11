@@ -34,22 +34,34 @@ def run(song_wav, r, folder, prog, cancel, cluster_thr=.8, tta=.5, ks_remap=.09)
     notes, idx = events_to_notes(events)
     nj = folder / "notes_in.json"
     nj.write_text(json.dumps({"mode": r["mode"], "notes": notes}))
-    dur = max(10., notes[-1][0] if notes else 60.)
-    passes = 8 if r["mode"] == "DP" else 2      # play-option TTA: SP plain + mirror, DP 2 mirrors x flip (plain reused)
-    expect = 10. + 1.2 * dur * passes           # rough run time for the progress bar
     import hub
+    import threading
     ckpt = hub.model_path("keysound.safetensors", lambda f, text: prog(.02 * f, text))
     cmd = [sys.executable, str(KS / "ks_folder.py"), "--ckpt", str(ckpt), "--audio", str(song_wav), "--notes", str(nj), "--out", str(folder),
-           "--cluster-thr", str(cluster_thr), "--tta", str(tta), "--cache", str(folder / "sep_cache.npz")]
-    p = subprocess.Popen(cmd, stdout=sys.stderr, stderr=sys.stderr)
-    t0 = time.time()
+           "--cluster-thr", str(cluster_thr), "--tta", str(tta)]   # no --cache: it wrote ~2 GB per chart and was deleted
+    # ks_folder.py prints "@progress f" (separation windows done over all passes); everything else goes to our stderr
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=sys.stderr, text=True, bufsize=1)
+    frac = [0.]
+
+    def read():
+        for line in p.stdout:
+            if line.startswith("@progress "):
+                try:
+                    frac[0] = max(frac[0], float(line.split()[1]))
+                except ValueError:
+                    pass
+            else:
+                sys.stderr.write(line)
+    th = threading.Thread(target=read, daemon=True)
+    th.start()
     while p.poll() is None:
         if cancel.is_set():
             p.kill()
             p.wait()
             prog(0.)                              # raises Cancelled
-        prog(min(.95, (time.time() - t0) / expect))
+        prog(.02 + .96 * frac[0])
         time.sleep(.25)
+    th.join(timeout=5)
     if p.returncode != 0:
         raise RuntimeError(f"keysound separation failed (exit {p.returncode})")
     km = json.loads((folder / "ks_map.json").read_text())

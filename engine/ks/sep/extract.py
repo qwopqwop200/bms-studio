@@ -28,7 +28,7 @@ def load_checkpoint(path):
 
 # ------------------------------------------------------------------------------------------------ 1. inference
 class Extractor:
-    def __init__(self, ckpt, dtype=mx.bfloat16, batch=2):
+    def __init__(self, ckpt, dtype=mx.bfloat16, batch=1):
         ck = load_checkpoint(ckpt)
         names = [n for n, _ in M.param_specs()]
         missing = [n for n in names if n not in ck]
@@ -41,8 +41,16 @@ class Extractor:
         self.sep = M.Separator(self.n, dtype)
         self.batch = batch
         self.V = M.VOICES
+        # one compiled graph for the whole network (same ops, bit-identical output, fewer kernel launches). Batching
+        # windows does not speed it up (the GPU is already saturated by one window) and multiplies the activation
+        # memory, so windows go one at a time by default.
+        self._fwd = mx.compile(lambda m, g, o, v: self.sep.forward(self.P, m, g, opts=o, vtrack=v))
 
-    def separate(self, mix, start, slot, end, dp, hop_s=.5, log=print):
+    def n_windows(self, L, hop_s=.5):
+        hop = int(hop_s * SR)
+        return len(range(-(self.n - hop), L, hop))
+
+    def separate(self, mix, start, slot, end, dp, hop_s=.5, log=print, progress=None):
         """mix [C, L] at SR; notes (sorted by start, slot): start / end (LN end | -1) in SR samples, slot.
         Returns voices [V, C, L], bgm [C, L], voice of every note."""
         n, V = self.n, self.V
@@ -78,15 +86,17 @@ class Extractor:
             grid, vt = M.chart_inputs(notes, np.stack(prevs), np.full(len(s0s), dp), n)
             op = getattr(self, 'opts', None)                      # play option (tta_clips); default = as charted
             opts = np.stack([np.asarray(op if op is not None else [dp, 0, 0, 0], np.int32)] * len(s0s))
-            o = self.sep.forward(self.P, mx.array(np.stack(mixes)), mx.array(grid), opts=mx.array(opts),
-                                 vtrack=mx.array(vt))
+            o = self._fwd(mx.array(np.stack(mixes)), mx.array(grid), mx.array(opts), mx.array(vt))
             o = np.asarray(o.astype(mx.float32))
             for j, s0 in enumerate(s0s):
                 out[:, :, s0 + off:s0 + off + n] += o[j] * win
                 wsum[s0 + off:s0 + off + n] += win
+            if progress:
+                progress(min(i + self.batch, len(starts)) / len(starts))
             if log and (i // self.batch) % 20 == 0:
                 log(f'  windows {min(i + self.batch, len(starts))}/{len(starts)}')
-        out = out[:, :, off:off + L] / np.maximum(wsum[off:off + L], 1e-6)
+        out = out[:, :, off:off + L]
+        out /= np.maximum(wsum[off:off + L], 1e-6)          # in place: the voice stems are the largest array here
         return out, mix - out.sum(0), voice
 
 
@@ -169,12 +179,18 @@ def lane_opts(dp):
     return out
 
 
-def tta_clips(ex, mix, start, slot, end, dp, plain=None):
+def tta_passes(dp, plain=True):
+    """number of separation passes tta_clips runs (the identity option is reused when the plain pass is given)."""
+    return len(lane_opts(dp)) - (1 if plain else 0)
+
+
+def tta_clips(ex, mix, start, slot, end, dp, plain=None, progress=None):
     """separate once per play option (notes relabelled and re-ranked in (start, slot) order), map every note's clip back,
     average per note (aligned at onset, per sample over the options that reach it) and the BGM.
     plain = (clips, bgm) of the as-charted pass, notes already in (start, slot) order: reused for the identity option
     (same opts and order -> the same separation), saving one pass."""
     acc, cnt, bg, K = None, None, None, 0
+    done, total = 0, tta_passes(dp, plain is not None)
     for lut, opts in lane_opts(dp):
         ns = lut[slot]
         o = np.lexsort((ns, start))
@@ -182,8 +198,11 @@ def tta_clips(ex, mix, start, slot, end, dp, plain=None):
             cl, bgm = plain
         else:
             ex.opts = opts
-            voices, bgm, voice = ex.separate(mix, start[o], ns[o], end[o], dp, log=None)
+            pr = (lambda f, d=done: progress((d + f) / total)) if progress else None
+            voices, bgm, voice = ex.separate(mix, start[o], ns[o], end[o], dp, log=None, progress=pr)
+            done += 1
             cl = note_clips(voices, start[o], voice)
+            del voices                                          # free this option's stems before the next pass
         back = [None] * len(o)
         for k, j in enumerate(o):
             back[j] = cl[k]
