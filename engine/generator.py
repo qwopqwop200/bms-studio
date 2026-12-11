@@ -174,6 +174,10 @@ class Generator:
             rep["table"] = table
         else:
             want_level = float(difficulty)
+        # the chart must land in the level's band [this step, next step): aim at its middle, check the written chart
+        band_lo, band_hi = self.TB.band(want_level, mode)
+        center = (band_lo + band_hi) / 2
+        rep["band"] = [band_lo, band_hi]
         want_u = {"chord": parse_u(chord), "scratch": parse_u(scratch), "hold": parse_u(charge), "peak": parse_u(peak)}
         cn_on = (cn == "on") or (cn == "auto" and want_u["hold"] is not None)
         if not cn_on:
@@ -201,7 +205,7 @@ class Generator:
         for t, c in self.TCAL.get(mode, {}).items():
             if spec.get(t):
                 fed_u[t] = float(np.interp(fed_u[t], c["want"], c["feed"]))
-        fed_level = self.TB.feed_level(self.CAL, mode, want_level)
+        fed_level = self.TB.feed_level(self.CAL, mode, center)
         sp = mode == "SP"
         chart["metadata"]["total"] = None
 
@@ -213,18 +217,24 @@ class Generator:
             except Exception as e:  # noqa: BLE001
                 notes, q = [], {"level": None, "u": {}, "error": repr(e)}
             if q["level"] is None or len(notes) < 10 or q["level"] == want_level:
-                bad = 1e9
+                rest = 1e9
             else:
                 ue = [abs(q["u"][t] - want_u[t]) for t in ("chord", "scratch", "hold", "peak")
                       if want_u[t] is not None and q["u"].get(t) is not None]
-                bad = abs(q["level"] - want_level) / 3 + (float(np.mean(ue)) if ue else 0.)
+                rest = float(np.mean(ue)) if ue else 0.
             sdv = pjv = None
-            if bad < 1e8 and w_sd > 0:
-                sdv = PK.sd(notes, mode, want_level, T / 100.); bad += w_sd * sdv
-            if bad < 1e8 and w_pjs > 0:
-                pjv = PK.pjs(cvj, mode, want_level); bad += w_pjs * pjv
-            return dict(bad=bad, sd=sdv, pjs=pjv, level=q["level"],
+            if rest < 1e8 and w_sd > 0:
+                sdv = PK.sd(notes, mode, want_level, T / 100.); rest += w_sd * sdv
+            if rest < 1e8 and w_pjs > 0:
+                pjv = PK.pjs(cvj, mode, want_level); rest += w_pjs * pjv
+            bad = rest + (abs(q["level"] - aim[0]) / 3 if rest < 1e8 else 0.)
+            return dict(bad=bad, rest=rest, sd=sdv, pjs=pjv, level=q["level"],
                         u={k: (round(v, 3) if v is not None else None) for k, v in q.get("u", {}).items()}, canvas=cvj)
+
+        aim = [center]       # target of the in-batch level measure (moved when it is biased against the written chart)
+
+        def rebad(c):
+            return c["rest"] + (abs(c["level"] - aim[0]) / 3 if c["rest"] < 1e8 and c["level"] is not None else 0.)
 
         def run(offsets, label):
             rows = [SC.StyleCond.encode(base, dict(req, level=fed_level + o, u=fed_u), spec) for o in offsets]
@@ -242,8 +252,8 @@ class Generator:
         offs = [float(x) for x in BEST_OF[mode]]
         cands = yield from run(offs, "decode")
         ml = [c["level"] for c in cands if c["level"] is not None]
-        if adapt >= 0 and ml and (min(ml) > want_level + adapt or max(ml) < want_level - adapt):
-            lo_side = min(ml) > want_level + adapt
+        if adapt >= 0 and ml and (min(ml) > center + adapt or max(ml) < center - adapt):
+            lo_side = min(ml) > center + adapt
             new = [(min(offs) - adapt_step * (i + 1)) if lo_side else (max(offs) + adapt_step * (i + 1)) for i in range(len(offs))]
             cands += yield from run(new, "decode 2nd pass")
             rep["adaptive_pass"] = True
@@ -255,50 +265,109 @@ class Generator:
             rep["seg_stitch"]["best_bad"] = best["bad"]
             for v, st_cv in zip(rep["seg_stitch"].get("variants", []), st_cvs):
                 st = dict(score(st_cv), offset="stitch"); v.update(bad=st["bad"], level=st["level"])
+                cands.append(st)
                 if st["bad"] < best["bad"]:
                     best = st; rep["seg_stitch"]["used"] = v["assign"]
-            if best["offset"] == "stitch":
-                cands.append(best)
+
+        def finalize(c):
+            """Post-process a candidate and build its tempo / gimmicks -> everything the BMS writer needs."""
+            pr = {}
+            canvas = PP.fix_short_ln(c["canvas"], ln_min)
+            if jack_slack > 0:
+                c16, pr["jack_fix"] = PP.fix_jacks(canvas[:, :16], mode, want_level, slack=jack_slack, seed=seed)
+                canvas = canvas.copy(); canvas[:, :16] = c16
+            if scr_slack > 0:
+                c16, pr["scratch_repeats"] = PP.fix_scratch_repeats(canvas[:, :16], mode, want_level, slack=scr_slack, seed=seed)
+                canvas = canvas.copy(); canvas[:, :16] = c16
+            if chord_q < 1:
+                c16, pr["chord_cap"] = PP.chord_cap(canvas[:, :16], mode, want_level, q=chord_q, seed=seed)
+                canvas = canvas.copy(); canvas[:, :16] = c16
+            events, est = W.canvas_to_events(canvas, mode, upto=T)
+            tn = np.unique([f for f, _, k in events if k in (0, 1)]) / 100.
+            bpm0, off, mchanges, beat_fn2 = self.TM.bms_tempo(song["beat_p"], notes_t=tn)
+            gch, gst = [], []
+            if sof != "off" and self.sof_head is not None and soflan_strength > 0:
+                c_sof = SC.StyleCond.encode(base, dict(req, u=u0), spec)
+                x = torch.from_numpy(np.asarray(c_sof, np.float32)[list(self.MD.SOFLAN_COND_IDX)])[None, None].to(self.dev)
+                with torch.no_grad():
+                    vals = song["vals"]
+                    ho = self.sof_head(vals, chunk=(1500, 375), extra=x.expand(1, vals[0].shape[1], -1))
+                pc = torch.sigmoid(ho["beat"][0].float()).cpu().numpy()
+                ps = torch.sigmoid(ho["downbeat"][0].float()).cpu().numpy()
+                n_ev = None if sof_u is None else self.SX.n_for_request(sof_u, mode, T / 6000.)
+                # requested amount: about one STOP per three speed changes, at the head's strongest STOP spots (its
+                # STOP output rarely crosses the 0.5 threshold, so the threshold alone places almost none)
+                n_st = None if (n_ev is None or not stops) else max(1, int(round(n_ev / 3)))
+                gch, gst = self.SX.gimmicks(pc, ps, bpm0, mchanges, strength=soflan_strength, thr=soflan_thr,
+                                            stop_thr=soflan_thr if stops else 1e9, end_s=T / 100, beat_fn=beat_fn2,
+                                            n_events=n_ev, n_stops=n_st)
+                if not stops:
+                    gst = []
+                pr["soflan_head"] = {"expected_changes": float(pc.sum()), "expected_stops": float(ps.sum()),
+                                     "gimmick_changes": len(gch), "stops": len(gst)}
+            mt = [t for t, _ in mchanges]
+            changes = sorted(list(mchanges) + [(t, b) for t, b in gch if all(abs(t - x) > 1e-3 for x in mt)])
+            return dict(canvas=canvas, events=events, bpm0=bpm0, off=off, mchanges=mchanges, changes=changes, stops=gst,
+                        post=pr)
+
+        def written_level(f):
+            """Level of the chart as written to BMS, measured the way the level estimator reads a .bms file."""
+            import tempfile
+            from level import bms_parse, features as LF, predict as LPR
+            with tempfile.TemporaryDirectory() as td:
+                pth = os.path.join(td, "check.bms")
+                W.write_bms(pth, [tuple(map(int, e)) for e in f["events"]], mode, f["bpm0"], f["off"], "song.ogg",
+                            changes=f["changes"], stops=[tuple(x) for x in f["stops"]], music_changes=list(f["mchanges"]))
+                ch = bms_parse.parse_canonical(pth)
+                return float(LPR.level_of(LF.all_features(ch), ch["mode"])) if ch["notes"] else None
+
+        # take the best candidates in order until one lands in the band once written; if none does, decode again with the
+        # offsets moved by the remaining miss (at most `band_rounds` extra passes), then keep the closest one
+        band_rounds, per_round = 2, 4
+        tried, chosen = [], None
+        for rnd in range(band_rounds + 1):
+            order = sorted([c for c in cands if all(c is not t[0] for t in tried)], key=rebad)[:per_round]
+            for k, c in enumerate(order):
+                if progress:
+                    progress("checking level", (k + 1) / max(len(order), 1))
+                f = finalize(c)
+                try:
+                    fl = written_level(f)
+                except Exception as e:  # noqa: BLE001
+                    self.log(f"level check failed: {e!r}"); fl = None
+                tried.append((c, f, fl))
+                if fl is not None and band_lo <= fl < band_hi:
+                    chosen = (c, f, fl); break
+            if chosen or rnd == band_rounds:
+                break
+            got = [(fl, c) for c, _, fl in tried if fl is not None]
+            if not got:
+                break
+            miss = center - float(np.median([fl for fl, _ in got]))
+            bias = [fl - c["level"] for fl, c in got if c["level"] is not None]
+            if bias:
+                aim[0] = center - float(np.median(bias))
+            num = [c["offset"] for _, c in got if isinstance(c["offset"], float)]
+            base_off = float(np.median(num)) if num else 0.
+            new = [base_off + miss + o for o in (-1.5, -1, -.5, -.25, 0, .25, .5, 1, 1.5, -2, 2, -.75, .75, -3, 3, 0)]
+            cands += yield from run(new, f"decode level pass {rnd + 2}")
+            rep.setdefault("band_passes", []).append(dict(miss=round(miss, 3), aim=round(aim[0], 3)))
+        if chosen is None:
+            chosen = min([t for t in tried if t[2] is not None] or tried,
+                         key=lambda t: abs(t[2] - center) if t[2] is not None else 1e9)
+        best, fin, final_level = chosen
+        rep["band_checks"] = [dict(offset=c["offset"], level=c["level"], written=fl) for c, _, fl in tried]
+        rep["written_level"] = final_level
+        rep["in_band"] = final_level is not None and band_lo <= final_level < band_hi
+        rep.update(fin["post"])
         rep["candidates"] = [{k: v for k, v in c.items() if k != "canvas"} for c in cands]
         rep["picked"] = {k: v for k, v in best.items() if k != "canvas"}
-        self.log(f"best-of {len(cands)}: offset {best['offset']} -> level {best['level']}")
-        canvas = PP.fix_short_ln(best["canvas"], ln_min)
-        if jack_slack > 0:
-            c16, rep["jack_fix"] = PP.fix_jacks(canvas[:, :16], mode, want_level, slack=jack_slack, seed=seed)
-            canvas = canvas.copy(); canvas[:, :16] = c16
-        if scr_slack > 0:
-            c16, rep["scratch_repeats"] = PP.fix_scratch_repeats(canvas[:, :16], mode, want_level, slack=scr_slack, seed=seed)
-            canvas = canvas.copy(); canvas[:, :16] = c16
-        if chord_q < 1:
-            c16, rep["chord_cap"] = PP.chord_cap(canvas[:, :16], mode, want_level, q=chord_q, seed=seed)
-            canvas = canvas.copy(); canvas[:, :16] = c16
-        # tempo refit + tempo gimmicks
-        events, est = W.canvas_to_events(canvas, mode, upto=T)
-        tn = np.unique([f for f, _, k in events if k in (0, 1)]) / 100.
-        bpm0, off, mchanges, beat_fn2 = self.TM.bms_tempo(song["beat_p"], notes_t=tn)
-        gch, gst = [], []
-        if sof != "off" and self.sof_head is not None and soflan_strength > 0:
-            c_sof = SC.StyleCond.encode(base, dict(req, u=u0), spec)
-            x = torch.from_numpy(np.asarray(c_sof, np.float32)[list(self.MD.SOFLAN_COND_IDX)])[None, None].to(self.dev)
-            with torch.no_grad():
-                vals = song["vals"]
-                ho = self.sof_head(vals, chunk=(1500, 375), extra=x.expand(1, vals[0].shape[1], -1))
-            pc = torch.sigmoid(ho["beat"][0].float()).cpu().numpy()
-            ps = torch.sigmoid(ho["downbeat"][0].float()).cpu().numpy()
-            n_ev = None if sof_u is None else self.SX.n_for_request(sof_u, mode, T / 6000.)
-            # requested amount: about one STOP per three speed changes, at the head's strongest STOP spots (its
-            # STOP output rarely crosses the 0.5 threshold, so the threshold alone places almost none)
-            n_st = None if (n_ev is None or not stops) else max(1, int(round(n_ev / 3)))
-            gch, gst = self.SX.gimmicks(pc, ps, bpm0, mchanges, strength=soflan_strength, thr=soflan_thr,
-                                        stop_thr=soflan_thr if stops else 1e9, end_s=T / 100, beat_fn=beat_fn2,
-                                        n_events=n_ev, n_stops=n_st)
-            if not stops:
-                gst = []
-            rep["soflan_head"] = {"expected_changes": float(pc.sum()), "expected_stops": float(ps.sum()),
-                                  "gimmick_changes": len(gch), "stops": len(gst)}
+        rep["picked"]["level"] = final_level if final_level is not None else best["level"]
+        self.log(f"best-of {len(cands)}: offset {best['offset']} -> written level {final_level} "
+                 f"(band {band_lo:.2f}-{band_hi:.2f})")
+        canvas, events = fin["canvas"], fin["events"]
+        bpm0, off, mchanges, changes, gst = fin["bpm0"], fin["off"], fin["mchanges"], fin["changes"], fin["stops"]
         rep["tempo"] = {"bpm": bpm0, "offset_s": off, "musical_changes": len(mchanges)}
-        mt = [t for t, _ in mchanges]
-        changes = sorted(list(mchanges) + [(t, b) for t, b in gch if all(abs(t - x) > 1e-3 for x in mt)])
         rep["timing_s"] = time.time() - t_start
         playlevel = playlevel or (level or f"{want_level:.0f}").upper()
         return dict(mode=mode, events=[tuple(map(int, e)) for e in events], bpm=bpm0, offset_s=off, changes=changes,

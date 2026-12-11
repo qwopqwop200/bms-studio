@@ -34,13 +34,19 @@ def ladder(mode):
 
 
 def nearest(mode, score):
-    """Nearest ladder step; below the first or above the last step it says so."""
+    """Ladder step whose band contains the score: the highest step at or below it (a step covers the scores from
+    its own up to the next step's). Below the first step or past the last band it says so."""
     lad = ladder(mode)
     if score < lad[0][1] - 0.5:
         return f"below {lad[0][0]}"
-    if score > lad[-1][1] + 0.5:
+    last_hi = lad[-1][1] + (lad[-1][1] - lad[-2][1])
+    if score >= last_hi:
         return f"above {lad[-1][0]}"
-    return min(lad, key=lambda r: abs(r[1] - score))[0]
+    lab = lad[0][0]
+    for l_, x in lad:
+        if score + 1e-9 >= x:
+            lab = l_
+    return lab
 
 
 def score_chart(chart):

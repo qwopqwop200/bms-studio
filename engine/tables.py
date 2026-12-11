@@ -14,6 +14,34 @@ LEVEL_ALIASES = {"SP": {"insane": "insane2", "normal": "normal2", "★": "insane
                         "dp★": "dpinsane", "dp☆": "dp", "dpstella": "dpst", "stella": "dpst", "st": "dpst"}}
 
 
+def ladder(mode):
+    """[(label, score)] of the single level ladder of a mode, easiest first."""
+    return [(r["level"], float(r["score"])) for r in json.loads((DATA / f"level_scale_{mode}.json").read_text())["ladder"]]
+
+
+def band(score, mode):
+    """Level band containing a requested ladder score: [score of that step, score of the next step). The last step
+    gets a band as wide as the one before it. A score that is not a ladder step gets [score - 0.5, score + 0.5)."""
+    lad = ladder(mode)
+    sc = [x for _, x in lad]
+    for i, x in enumerate(sc):
+        if abs(x - score) < 1e-6:
+            hi = sc[i + 1] if i + 1 < len(sc) else x + (x - sc[i - 1])
+            return x, hi
+    return score - 0.5, score + 0.5
+
+
+def band_label(score, mode):
+    """Ladder step whose band contains a measured score: the highest step at or below it (the first step below
+    the ladder). 9.0-9.99 on a ladder with steps 9 and 10 is "9"."""
+    lad = ladder(mode)
+    lab = lad[0][0]
+    for l_, x in lad:
+        if score + 1e-9 >= x:
+            lab = l_
+    return lab
+
+
 def level_to_score(level, mode):
     """'st3', 'sl8', 'insane★12', '★12', '☆10', 'ln14', 'dpinsane★9', 'dp☆5', 'dpst2'
     -> (unified score, table name, level) from data/level_scale_<mode>.json "table"."""

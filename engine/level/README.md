@@ -1,7 +1,7 @@
 # BMS level estimator
 
-Give it a `.bms` / `.bme` / `.bml` chart, and it tells you how hard the chart is: one difficulty score plus the nearest
-step of a single level ladder. It runs on any OS, CPU only, in well under a second per chart.
+Give it a `.bms` / `.bme` / `.bml` chart, and it tells you how hard the chart is: one difficulty score plus the step
+of a single level ladder it falls in. It runs on any OS, CPU only, in well under a second per chart.
 
 BMS Studio uses the same estimator to measure its own charts. This folder also works on its own, without the
 models, the GPU or the app.
@@ -71,8 +71,9 @@ print(chart["mode"], round(score, 2), nearest(chart["mode"], score))
 ## The scale
 
 The score is one continuous number per play style. The ladder below shows where each named level sits on it.
-`level` in the output is the ladder step closest to the score. Below the first step it prints `below sr1`;
-above the last step it prints `above ★★8`.
+`level` in the output is the step whose band holds the score: a step covers the scores from its own up to (not
+including) the next step's, so on the DP ladder 9.00–9.99 is ★9. Below the first step it prints `below sr1`; past
+the last step's band it prints `above ★★8`.
 
 **SP:** Starlight sr1–sr12, Satellite sl0–sl12, Stella st0–st12, then dy8–dy10 and ★★8.
 

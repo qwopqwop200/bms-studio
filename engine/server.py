@@ -288,7 +288,7 @@ class Engine:
             (folder / (Path(name).stem + ".report.json")).write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
             pk = r["report"]["picked"]
             ml = pk.get("level")
-            near = min(table["levels"], key=lambda x: abs(x["score"] - ml))["level"] if ml is not None else None
+            near = self.gen.TB.band_label(ml, mode) if ml is not None else None
             out.append(dict(bms=str(folder / name), mode=mode, table=table["name"], level=lv["level"], symbol=sym,
                             notes=wrep["notes_total"], bpm=r["bpm"], bpm_changes=len(r["music_changes"]),
                             gimmicks=len(r["changes"]) - len(r["music_changes"]), stops=len(r["stops"]),
